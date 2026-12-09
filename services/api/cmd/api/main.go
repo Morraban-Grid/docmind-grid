@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/handler"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/repository"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/service"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/storage"
 )
 
 func main() {
@@ -38,9 +40,16 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
+	store, err := storage.NewMinIO(context.Background(), cfg.MinIOEndpoint, cfg.MinIOAccessKey,
+		cfg.MinIOSecretKey, cfg.MinIOBucket, cfg.MinIOUseSSL)
+	if err != nil {
+		return err
+	}
+
 	gin.SetMode(gin.ReleaseMode)
-	svc := service.NewAuthService(repository.NewUserRepository(db), tokens)
-	r := handler.NewRouter(logger, svc, tokens)
+	authSvc := service.NewAuthService(repository.NewUserRepository(db), tokens)
+	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), store, cfg.MaxUploadBytes)
+	r := handler.NewRouter(logger, authSvc, docSvc, cfg.MaxUploadBytes, tokens)
 
 	logger.Info("starting api", "port", cfg.Port)
 	return r.Run(":" + cfg.Port)

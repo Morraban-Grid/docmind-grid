@@ -21,6 +21,8 @@ import (
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/service"
 )
 
+const testMaxUpload = 1 << 20
+
 const testSecret = "0123456789abcdef0123456789abcdef"
 
 func newTestRouter(t *testing.T) *gin.Engine {
@@ -30,7 +32,7 @@ func newTestRouter(t *testing.T) *gin.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&domain.User{}); err != nil {
+	if err := db.AutoMigrate(&domain.User{}, &domain.Document{}); err != nil {
 		t.Fatal(err)
 	}
 	tokens, err := auth.NewTokenManager(testSecret, time.Hour)
@@ -38,7 +40,8 @@ func newTestRouter(t *testing.T) *gin.Engine {
 		t.Fatal(err)
 	}
 	svc := service.NewAuthService(repository.NewUserRepository(db), tokens)
-	return handler.NewRouter(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), svc, tokens)
+	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), newFakeStore(), testMaxUpload)
+	return handler.NewRouter(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), svc, docSvc, testMaxUpload, tokens)
 }
 
 func do(r http.Handler, method, path, body, token string) *httptest.ResponseRecorder {

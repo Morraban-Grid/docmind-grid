@@ -11,7 +11,7 @@ import (
 )
 
 // NewRouter wires all HTTP routes.
-func NewRouter(logger *slog.Logger, svc *service.AuthService, tokens *auth.TokenManager) *gin.Engine {
+func NewRouter(logger *slog.Logger, svc *service.AuthService, docSvc *service.DocumentService, maxUpload int64, tokens *auth.TokenManager) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery(), middleware.Logging(logger))
 
@@ -20,6 +20,13 @@ func NewRouter(logger *slog.Logger, svc *service.AuthService, tokens *auth.Token
 	api.GET("/health", Health)
 	api.POST("/auth/register", h.Register)
 	api.POST("/auth/login", h.Login)
-	api.GET("/me", middleware.RequireAuth(tokens), h.Me)
+	protected := api.Group("", middleware.RequireAuth(tokens))
+	protected.GET("/me", h.Me)
+
+	d := NewDocumentHandler(docSvc, maxUpload)
+	protected.POST("/documents", d.Upload)
+	protected.GET("/documents", d.List)
+	protected.GET("/documents/:id", d.Get)
+	protected.DELETE("/documents/:id", d.Delete)
 	return r
 }

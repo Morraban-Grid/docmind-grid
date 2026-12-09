@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -15,6 +16,13 @@ type Config struct {
 	DatabaseURL string
 	JWTSecret   string
 	TokenTTL    time.Duration
+
+	MinIOEndpoint  string
+	MinIOAccessKey string
+	MinIOSecretKey string
+	MinIOBucket    string
+	MinIOUseSSL    bool
+	MaxUploadBytes int64
 }
 
 // Load reads configuration from the environment and fails if required values are missing.
@@ -26,6 +34,14 @@ func Load() (Config, error) {
 	user, pass, name := os.Getenv("POSTGRES_USER"), os.Getenv("POSTGRES_PASSWORD"), os.Getenv("POSTGRES_DB")
 	if user == "" || pass == "" || name == "" {
 		return Config{}, fmt.Errorf("POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB are required")
+	}
+	minioUser, minioPass := os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD")
+	if minioUser == "" || minioPass == "" {
+		return Config{}, fmt.Errorf("MINIO_ROOT_USER and MINIO_ROOT_PASSWORD are required")
+	}
+	maxMB, err := strconv.ParseInt(getenv("MAX_UPLOAD_MB", "10"), 10, 64)
+	if err != nil || maxMB <= 0 {
+		return Config{}, fmt.Errorf("MAX_UPLOAD_MB must be a positive integer")
 	}
 	dsn := url.URL{
 		Scheme:   "postgres",
@@ -40,6 +56,13 @@ func Load() (Config, error) {
 		DatabaseURL: dsn.String(),
 		JWTSecret:   secret,
 		TokenTTL:    time.Hour,
+
+		MinIOEndpoint:  getenv("MINIO_ENDPOINT", "localhost:9000"),
+		MinIOAccessKey: minioUser,
+		MinIOSecretKey: minioPass,
+		MinIOBucket:    getenv("MINIO_BUCKET", "documents"),
+		MinIOUseSSL:    getenv("MINIO_USE_SSL", "false") == "true",
+		MaxUploadBytes: maxMB << 20,
 	}, nil
 }
 
