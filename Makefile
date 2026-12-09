@@ -21,7 +21,7 @@ down:
 test:
 	cd services/api && go test ./...
 	cd services/rag && .venv/bin/pytest -q
-	cd web && npm run build
+	cd web && npm test && npm run build
 
 lint:
 	cd services/api && go vet ./...

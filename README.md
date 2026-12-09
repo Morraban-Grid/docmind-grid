@@ -105,3 +105,17 @@ make run-rag-host        # rag service on the host with LLM_PROVIDER=claude-code
 ```
 
 The gRPC port is protected by `INTERNAL_TOKEN`, since in this mode it listens on the host.
+
+## Frontend
+
+React + Vite + TypeScript + Tailwind CSS (`web/`). Sign in or register, upload PDF/DOCX files with
+live indexing status (`processing` -> `ready`/`failed`), reindex or delete them, and chat with
+streaming answers whose numbered citations list the source file and page.
+
+```sh
+cd web && npm install && npm run dev   # http://localhost:5173, proxies /api to localhost:8080
+npm test                                # Vitest + Testing Library
+```
+
+Notes: the access token is kept in `sessionStorage` (cleared when the tab closes) and a rejected
+token signs the user out. Model output is rendered as plain text, never as HTML.
