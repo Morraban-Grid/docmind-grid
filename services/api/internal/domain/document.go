@@ -41,5 +41,6 @@ var (
 	ErrEmptyFile           = errors.New("file is empty")
 	ErrNoExtractableText   = errors.New("no extractable text in document (scanned PDFs are not supported)")
 	ErrRagUnavailable      = errors.New("document index service unavailable")
+	ErrInvalidQuestion     = errors.New("question must be 1-2000 characters")
 	ErrNotReindexable      = errors.New("document is already being processed")
 )

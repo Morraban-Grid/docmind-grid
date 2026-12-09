@@ -85,7 +85,7 @@ class Ctx:
 
 def test_grpc_servicer_maps_errors() -> None:
     svc, _, _ = build({"ok": make_docx(["some text here"]), "empty": make_pdf([""])})
-    servicer = RagServicer(svc)
+    servicer = RagServicer(svc, None)
 
     def req(key: str, ct: str = DOCX) -> rag_pb2.IndexDocumentRequest:
         return rag_pb2.IndexDocumentRequest(
@@ -105,7 +105,7 @@ def test_grpc_servicer_maps_errors() -> None:
 
 def test_grpc_delete_document_is_idempotent_and_scoped() -> None:
     svc, store, emb = build({"k": make_docx(["Alpha beta gamma"])})
-    servicer = RagServicer(svc)
+    servicer = RagServicer(svc, None)
     svc.index_document("u", "d", "k", DOCX)
     query = emb.embed(["alpha"])[0]
 

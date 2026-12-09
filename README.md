@@ -59,3 +59,24 @@ Uploading returns immediately with `status: "processing"`. The API indexes the d
 background through gRPC and the status becomes `ready` or `failed` (with a short `status_note`).
 Deleting a document removes its vectors first; if the RAG service is unreachable the delete
 fails with 502 so that deleted content can never remain searchable.
+
+## Asking questions
+
+`POST /api/query` with `{"question": "...", "top_k": 4}` streams the answer as Server-Sent Events:
+
+| Event | Payload |
+| --- | --- |
+| `sources` | `[{document_id, filename, page, snippet}]`, sent first |
+| `token` | `{"text": "..."}`, repeated |
+| `done` | `{}` |
+| `error` | `{"error": "..."}` if the stream breaks after it started |
+
+The service retrieves the most relevant chunks from the caller's documents only, asks the model to
+answer using just those excerpts and to cite them as `[1]`, `[2]`... When nothing relevant is found
+it answers that without calling the model. Excerpts are treated as untrusted data in the prompt.
+
+Pull the default model once before the first query:
+
+```sh
+docker compose -f deployments/docker-compose.yml exec ollama ollama pull llama3.2:3b
+```

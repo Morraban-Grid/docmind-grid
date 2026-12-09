@@ -7,11 +7,23 @@ import (
 
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/auth"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/middleware"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/rag"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/service"
 )
 
+// Deps are the collaborators needed to build the router.
+type Deps struct {
+	Logger    *slog.Logger
+	Auth      *service.AuthService
+	Documents *service.DocumentService
+	Querier   rag.Querier
+	Tokens    *auth.TokenManager
+	MaxUpload int64
+}
+
 // NewRouter wires all HTTP routes.
-func NewRouter(logger *slog.Logger, svc *service.AuthService, docSvc *service.DocumentService, maxUpload int64, tokens *auth.TokenManager) *gin.Engine {
+func NewRouter(d Deps) *gin.Engine {
+	logger, svc, docSvc, maxUpload, tokens := d.Logger, d.Auth, d.Documents, d.MaxUpload, d.Tokens
 	r := gin.New()
 	r.Use(gin.Recovery(), middleware.Logging(logger))
 
@@ -23,11 +35,13 @@ func NewRouter(logger *slog.Logger, svc *service.AuthService, docSvc *service.Do
 	protected := api.Group("", middleware.RequireAuth(tokens))
 	protected.GET("/me", h.Me)
 
-	d := NewDocumentHandler(docSvc, maxUpload)
-	protected.POST("/documents", d.Upload)
-	protected.GET("/documents", d.List)
-	protected.GET("/documents/:id", d.Get)
-	protected.DELETE("/documents/:id", d.Delete)
-	protected.POST("/documents/:id/reindex", d.Reindex)
+	dh := NewDocumentHandler(docSvc, maxUpload)
+	protected.POST("/documents", dh.Upload)
+	protected.GET("/documents", dh.List)
+	protected.GET("/documents/:id", dh.Get)
+	protected.DELETE("/documents/:id", dh.Delete)
+	protected.POST("/documents/:id/reindex", dh.Reindex)
+
+	protected.POST("/query", NewQueryHandler(d.Querier, docSvc).Query)
 	return r
 }

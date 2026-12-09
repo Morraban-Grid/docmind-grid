@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/domain"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/rag"
 )
 
 type fakeStore struct {
@@ -42,6 +43,10 @@ func (f *fakeStore) Delete(_ context.Context, key string) error {
 }
 
 type fakeIndexer struct {
+	queryChunks []rag.Chunk
+	queryErr    error
+	queryUser   string
+	queryTopK   int32
 	indexErr    error
 	deleteErr   error
 	onIndex     func()
@@ -55,6 +60,16 @@ func (f *fakeIndexer) IndexDocument(_ context.Context, _ *domain.Document) error
 		f.onIndex()
 	}
 	return f.indexErr
+}
+
+func (f *fakeIndexer) Query(_ context.Context, userID, _ string, topK int32, emit func(rag.Chunk) error) error {
+	f.queryUser, f.queryTopK = userID, topK
+	for _, c := range f.queryChunks {
+		if err := emit(c); err != nil {
+			return err
+		}
+	}
+	return f.queryErr
 }
 
 func (f *fakeIndexer) DeleteDocument(_ context.Context, _, _ string) error {

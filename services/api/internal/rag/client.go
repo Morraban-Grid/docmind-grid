@@ -4,6 +4,7 @@ package rag
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"google.golang.org/grpc"
@@ -19,6 +20,25 @@ import (
 type Indexer interface {
 	IndexDocument(ctx context.Context, doc *domain.Document) error
 	DeleteDocument(ctx context.Context, userID, documentID string) error
+}
+
+// Source is a document excerpt used to ground an answer.
+type Source struct {
+	DocumentID string
+	Page       int32
+	Snippet    string
+}
+
+// Chunk is one streamed piece of an answer: sources (sent first) or text.
+type Chunk struct {
+	Text    string
+	Sources []Source
+}
+
+// Querier answers questions over a user's documents.
+type Querier interface {
+	// Query streams chunks to emit until the answer completes or emit returns an error.
+	Query(ctx context.Context, userID, question string, topK int32, emit func(Chunk) error) error
 }
 
 // Client is the gRPC implementation of Indexer.
@@ -59,6 +79,32 @@ func (c *Client) DeleteDocument(ctx context.Context, userID, documentID string) 
 	return mapError(err)
 }
 
+// Query streams an answer for the question, scoped to the user's documents.
+func (c *Client) Query(ctx context.Context, userID, question string, topK int32, emit func(Chunk) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	stream, err := c.rpc.Query(ctx, &pb.QueryRequest{UserId: userID, Question: question, TopK: topK})
+	if err != nil {
+		return mapError(err)
+	}
+	for {
+		msg, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return mapError(err)
+		}
+		chunk := Chunk{Text: msg.GetText()}
+		for _, s := range msg.GetSources() {
+			chunk.Sources = append(chunk.Sources, Source{DocumentID: s.GetDocumentId(), Page: s.GetPage(), Snippet: s.GetSnippet()})
+		}
+		if err := emit(chunk); err != nil {
+			return err
+		}
+	}
+}
+
 func mapError(err error) error {
 	if err == nil {
 		return nil
@@ -66,6 +112,8 @@ func mapError(err error) error {
 	switch status.Code(err) {
 	case codes.FailedPrecondition:
 		return domain.ErrNoExtractableText
+	case codes.InvalidArgument:
+		return domain.ErrInvalidQuestion
 	case codes.Unavailable, codes.DeadlineExceeded:
 		return errors.Join(domain.ErrRagUnavailable, err)
 	default:

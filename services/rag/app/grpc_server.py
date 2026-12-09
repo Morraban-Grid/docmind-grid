@@ -8,13 +8,16 @@ import grpc
 from app.extraction import UnsupportedContentType
 from app.gen import rag_pb2, rag_pb2_grpc
 from app.indexing import EmptyDocument, IndexingService
+from app.llm import LLMUnavailable
+from app.query import InvalidQuestion, QueryService
 
 log = logging.getLogger(__name__)
 
 
 class RagServicer(rag_pb2_grpc.RagServiceServicer):
-    def __init__(self, indexing: IndexingService) -> None:
+    def __init__(self, indexing: IndexingService, query: QueryService) -> None:
         self._indexing = indexing
+        self._query = query
 
     def IndexDocument(self, request, context):
         if not (request.document_id and request.user_id and request.object_key):
@@ -45,11 +48,29 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         return rag_pb2.DeleteDocumentResponse()
 
     def Query(self, request, context):
-        context.abort(grpc.StatusCode.UNIMPLEMENTED, "Query is not implemented yet")
+        if not request.user_id:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "user_id required")
+        try:
+            for event in self._query.answer(request.user_id, request.question, request.top_k):
+                yield rag_pb2.QueryChunk(
+                    text=event.text,
+                    sources=[
+                        rag_pb2.Source(document_id=h.document_id, page=h.page, snippet=h.text[:300])
+                        for h in event.sources
+                    ],
+                )
+        except InvalidQuestion as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        except LLMUnavailable:
+            log.exception("language model unavailable")
+            context.abort(grpc.StatusCode.UNAVAILABLE, "language model unavailable")
+        except Exception:
+            log.exception("query failed")
+            context.abort(grpc.StatusCode.INTERNAL, "query failed")
 
 
-def build_server(indexing: IndexingService, port: int) -> grpc.Server:
+def build_server(indexing: IndexingService, query: QueryService, port: int) -> grpc.Server:
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
-    rag_pb2_grpc.add_RagServiceServicer_to_server(RagServicer(indexing), server)
+    rag_pb2_grpc.add_RagServiceServicer_to_server(RagServicer(indexing, query), server)
     server.add_insecure_port(f"[::]:{port}")
     return server

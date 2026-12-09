@@ -56,7 +56,10 @@ func run(logger *slog.Logger) error {
 	gin.SetMode(gin.ReleaseMode)
 	authSvc := service.NewAuthService(repository.NewUserRepository(db), tokens)
 	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), store, ragClient, cfg.MaxUploadBytes)
-	r := handler.NewRouter(logger, authSvc, docSvc, cfg.MaxUploadBytes, tokens)
+	r := handler.NewRouter(handler.Deps{
+		Logger: logger, Auth: authSvc, Documents: docSvc, Querier: ragClient,
+		Tokens: tokens, MaxUpload: cfg.MaxUploadBytes,
+	})
 
 	logger.Info("starting api", "port", cfg.Port)
 	return r.Run(":" + cfg.Port)

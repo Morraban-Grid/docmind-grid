@@ -49,7 +49,10 @@ func newTestEnv(t *testing.T) (*gin.Engine, *fakeIndexer) {
 	idx := &fakeIndexer{}
 	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), newFakeStore(), idx, testMaxUpload)
 	docSvc.SetAsyncRunner(func(f func()) { f() }) // run indexing synchronously in tests
-	return handler.NewRouter(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), svc, docSvc, testMaxUpload, tokens), idx
+	return handler.NewRouter(handler.Deps{
+		Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Auth: svc, Documents: docSvc,
+		Querier: idx, Tokens: tokens, MaxUpload: testMaxUpload,
+	}), idx
 }
 
 func do(r http.Handler, method, path, body, token string) *httptest.ResponseRecorder {
