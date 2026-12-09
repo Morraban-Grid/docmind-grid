@@ -10,3 +10,5 @@ bin/
 .idea/
 .vscode/
 *.log
+.pytest_cache/
+.ruff_cache/

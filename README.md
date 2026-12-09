@@ -40,3 +40,14 @@ Passwords are hashed with bcrypt (cost 12). `JWT_SECRET` must be at least 32 byt
 
 Uploads are validated by file signature (not only extension) and stored in MinIO under
 server-generated keys. Users can only see and delete their own documents.
+
+## RAG service (indexing)
+
+The Python service exposes a gRPC `IndexDocument` call (see `proto/rag.proto`). It reads the file
+from MinIO, extracts text (PDF via `pypdf`, DOCX via `python-docx`), splits it into overlapping
+chunks (LangChain text splitters), embeds them locally with `sentence-transformers`
+(`all-MiniLM-L6-v2`) and stores them in Qdrant. Every vector carries the owner's `user_id`, and all
+searches are filtered by it. Scanned PDFs without a text layer are rejected (no OCR yet).
+
+The gRPC port is not published to the host; only the API container reaches it.
+Regenerate the Python stubs with `scripts/gen-proto-python.sh`.

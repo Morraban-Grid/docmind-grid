@@ -7,13 +7,22 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "pydantic-settings>=2.6",
+    "grpcio>=1.66",
+    "protobuf>=5",
+    "pypdf>=5",
+    "python-docx>=1.1",
+    "langchain-text-splitters>=0.3",
+    "sentence-transformers>=3",
+    "qdrant-client>=1.12",
+    "minio>=7.2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8", "grpcio-tools>=1.66"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["app/gen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

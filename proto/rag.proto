@@ -16,6 +16,7 @@ message IndexDocumentRequest {
   string document_id = 1;
   string user_id = 2;
   string object_key = 3;
+  string content_type = 4;
 }
 
 message IndexDocumentResponse {
