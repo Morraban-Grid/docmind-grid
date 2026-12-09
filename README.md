@@ -80,3 +80,28 @@ Pull the default model once before the first query:
 ```sh
 docker compose -f deployments/docker-compose.yml exec ollama ollama pull llama3.2:3b
 ```
+
+## Claude Code provider (optional)
+
+Ollama is the default and keeps everything on your machine. As an optional alternative the RAG
+service can answer by calling the local `claude -p` CLI, which uses your existing Claude
+subscription (no extra API cost; it consumes your plan's usage). It is meant for **personal, local
+use only** - do not expose a deployment that runs on your personal subscription.
+
+> **Privacy warning:** this provider sends the retrieved document excerpts and the question to
+> Anthropic. Use only non-sensitive test documents. The service refuses to start with this provider
+> unless `CLAUDE_CODE_PRIVACY_ACK=true` is set.
+
+The CLI runs with all tools, MCP servers, skills and settings disabled, from an empty temporary
+directory, with the prompt on stdin, so a malicious document cannot make it act on your machine.
+
+Because the `claude` CLI lives on your computer, the RAG service runs on the host while the rest
+stays in Docker:
+
+```sh
+# in .env: CLAUDE_CODE_PRIVACY_ACK=true
+make up-claude-code      # Docker stack without the rag container
+make run-rag-host        # rag service on the host with LLM_PROVIDER=claude-code
+```
+
+The gRPC port is protected by `INTERNAL_TOKEN`, since in this mode it listens on the host.

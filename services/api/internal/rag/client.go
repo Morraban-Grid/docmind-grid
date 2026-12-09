@@ -47,10 +47,22 @@ type Client struct {
 	rpc  pb.RagServiceClient
 }
 
-// NewClient creates a lazy connection. The RAG service is only reachable inside the
-// private Docker network, so transport credentials are insecure by design.
-func NewClient(addr string) (*Client, error) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// tokenAuth attaches the shared internal token to every call.
+type tokenAuth struct{ token string }
+
+func (t tokenAuth) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"x-internal-token": t.token}, nil
+}
+
+// RequireTransportSecurity is false because the link stays inside the private network.
+func (tokenAuth) RequireTransportSecurity() bool { return false }
+
+// NewClient creates a lazy connection. The RAG service is only reachable from the private
+// network and every call carries a shared secret, so plaintext transport is acceptable here.
+func NewClient(addr, internalToken string) (*Client, error) {
+	conn, err := grpc.NewClient(addr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithPerRPCCredentials(tokenAuth{token: internalToken}))
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +124,8 @@ func mapError(err error) error {
 	switch status.Code(err) {
 	case codes.FailedPrecondition:
 		return domain.ErrNoExtractableText
+	case codes.Unauthenticated:
+		return errors.Join(domain.ErrRagUnavailable, err) // misconfigured token: treat as unavailable
 	case codes.InvalidArgument:
 		return domain.ErrInvalidQuestion
 	case codes.Unavailable, codes.DeadlineExceeded:

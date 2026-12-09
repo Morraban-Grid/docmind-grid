@@ -1,0 +1,12 @@
+# Overlay for the optional claude-code provider: the RAG service runs on the host (where the
+# `claude` CLI is installed) instead of in a container. Use together with the base file:
+#   docker compose -f deployments/docker-compose.yml -f deployments/docker-compose.host-rag.yml ...
+services:
+  rag:
+    deploy:
+      replicas: 0
+  api:
+    environment:
+      RAG_GRPC_ADDR: host.docker.internal:50051
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

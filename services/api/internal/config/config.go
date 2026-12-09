@@ -24,6 +24,7 @@ type Config struct {
 	MinIOUseSSL    bool
 	MaxUploadBytes int64
 	RagGRPCAddr    string
+	InternalToken  string
 }
 
 // Load reads configuration from the environment and fails if required values are missing.
@@ -35,6 +36,10 @@ func Load() (Config, error) {
 	user, pass, name := os.Getenv("POSTGRES_USER"), os.Getenv("POSTGRES_PASSWORD"), os.Getenv("POSTGRES_DB")
 	if user == "" || pass == "" || name == "" {
 		return Config{}, fmt.Errorf("POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB are required")
+	}
+	internalToken := os.Getenv("INTERNAL_TOKEN")
+	if len(internalToken) < 16 {
+		return Config{}, fmt.Errorf("INTERNAL_TOKEN is required and must be at least 16 characters")
 	}
 	minioUser, minioPass := os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD")
 	if minioUser == "" || minioPass == "" {
@@ -65,6 +70,7 @@ func Load() (Config, error) {
 		MinIOUseSSL:    getenv("MINIO_USE_SSL", "false") == "true",
 		MaxUploadBytes: maxMB << 20,
 		RagGRPCAddr:    getenv("RAG_GRPC_ADDR", "localhost:50051"),
+		InternalToken:  internalToken,
 	}, nil
 }
 

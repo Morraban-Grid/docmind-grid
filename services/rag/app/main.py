@@ -11,7 +11,7 @@ from app.config import settings
 from app.embeddings import SentenceTransformerEmbedder
 from app.grpc_server import build_server
 from app.indexing import IndexingService
-from app.llm import OllamaProvider
+from app.llm import build_provider
 from app.object_store import MinioReader
 from app.query import QueryService
 from app.vectorstore import VectorStore
@@ -39,9 +39,9 @@ async def lifespan(_: FastAPI):
         chunk_overlap=settings.chunk_overlap,
         max_bytes=settings.max_document_bytes,
     )
-    llm = OllamaProvider(settings.ollama_url, settings.ollama_model)
+    llm = build_provider(settings)
     query = QueryService(embedder, store, llm)
-    server = build_server(indexing, query, settings.grpc_port)
+    server = build_server(indexing, query, settings.grpc_port, settings.internal_token)
     server.start()
     try:
         yield

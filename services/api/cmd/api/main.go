@@ -47,7 +47,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	ragClient, err := rag.NewClient(cfg.RagGRPCAddr)
+	ragClient, err := rag.NewClient(cfg.RagGRPCAddr, cfg.InternalToken)
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,6 @@
 """gRPC server exposing the RAG service to the Go API."""
 
+import hmac
 import logging
 from concurrent import futures
 
@@ -69,8 +70,38 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             context.abort(grpc.StatusCode.INTERNAL, "query failed")
 
 
-def build_server(indexing: IndexingService, query: QueryService, port: int) -> grpc.Server:
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+TOKEN_HEADER = "x-internal-token"
+MIN_TOKEN_LENGTH = 16
+
+
+class TokenInterceptor(grpc.ServerInterceptor):
+    """Rejects calls that do not carry the shared internal token."""
+
+    def __init__(self, token: str) -> None:
+        if len(token) < MIN_TOKEN_LENGTH:
+            raise ValueError(f"INTERNAL_TOKEN must be at least {MIN_TOKEN_LENGTH} characters")
+        self._token = token.encode()
+
+        def deny(_request, context):
+            context.abort(grpc.StatusCode.UNAUTHENTICATED, "invalid internal token")
+
+        self._deny = grpc.unary_unary_rpc_method_handler(deny)
+
+    def intercept_service(self, continuation, handler_call_details):
+        metadata = dict(handler_call_details.invocation_metadata or ())
+        supplied = str(metadata.get(TOKEN_HEADER, "")).encode()
+        if hmac.compare_digest(supplied, self._token):
+            return continuation(handler_call_details)
+        return self._deny
+
+
+def build_server(
+    indexing: IndexingService, query: QueryService, port: int, internal_token: str
+) -> grpc.Server:
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=4),
+        interceptors=[TokenInterceptor(internal_token)],
+    )
     rag_pb2_grpc.add_RagServiceServicer_to_server(RagServicer(indexing, query), server)
     server.add_insecure_port(f"[::]:{port}")
     return server
