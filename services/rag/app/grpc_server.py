@@ -34,6 +34,16 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             context.abort(grpc.StatusCode.INTERNAL, "indexing failed")
         return rag_pb2.IndexDocumentResponse(chunks_indexed=count)
 
+    def DeleteDocument(self, request, context):
+        if not (request.document_id and request.user_id):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "document_id and user_id required")
+        try:
+            self._indexing.delete_document(request.user_id, request.document_id)
+        except Exception:
+            log.exception("delete failed", extra={"document_id": request.document_id})
+            context.abort(grpc.StatusCode.INTERNAL, "delete failed")
+        return rag_pb2.DeleteDocumentResponse()
+
     def Query(self, request, context):
         context.abort(grpc.StatusCode.UNIMPLEMENTED, "Query is not implemented yet")
 

@@ -40,6 +40,11 @@ class RagServiceStub:
                 request_serializer=rag__pb2.IndexDocumentRequest.SerializeToString,
                 response_deserializer=rag__pb2.IndexDocumentResponse.FromString,
                 _registered_method=True)
+        self.DeleteDocument = channel.unary_unary(
+                '/docmind.rag.v1.RagService/DeleteDocument',
+                request_serializer=rag__pb2.DeleteDocumentRequest.SerializeToString,
+                response_deserializer=rag__pb2.DeleteDocumentResponse.FromString,
+                _registered_method=True)
         self.Query = channel.unary_stream(
                 '/docmind.rag.v1.RagService/Query',
                 request_serializer=rag__pb2.QueryRequest.SerializeToString,
@@ -53,6 +58,13 @@ class RagServiceServicer:
 
     def IndexDocument(self, request, context):
         """IndexDocument chunks, embeds and stores a document.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteDocument(self, request, context):
+        """DeleteDocument removes all indexed chunks of a document. It is idempotent.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -72,6 +84,11 @@ def add_RagServiceServicer_to_server(servicer, server):
                     servicer.IndexDocument,
                     request_deserializer=rag__pb2.IndexDocumentRequest.FromString,
                     response_serializer=rag__pb2.IndexDocumentResponse.SerializeToString,
+            ),
+            'DeleteDocument': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteDocument,
+                    request_deserializer=rag__pb2.DeleteDocumentRequest.FromString,
+                    response_serializer=rag__pb2.DeleteDocumentResponse.SerializeToString,
             ),
             'Query': grpc.unary_stream_rpc_method_handler(
                     servicer.Query,
@@ -107,6 +124,33 @@ class RagService:
             '/docmind.rag.v1.RagService/IndexDocument',
             rag__pb2.IndexDocumentRequest.SerializeToString,
             rag__pb2.IndexDocumentResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteDocument(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/docmind.rag.v1.RagService/DeleteDocument',
+            rag__pb2.DeleteDocumentRequest.SerializeToString,
+            rag__pb2.DeleteDocumentResponse.FromString,
             options,
             channel_credentials,
             insecure,

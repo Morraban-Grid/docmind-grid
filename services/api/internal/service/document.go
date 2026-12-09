@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/domain"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/rag"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/repository"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/storage"
 )
@@ -21,13 +24,21 @@ import (
 type DocumentService struct {
 	docs    repository.DocumentRepository
 	store   storage.ObjectStorage
+	indexer rag.Indexer
 	maxSize int64
+	// runAsync executes background work; tests replace it to run synchronously.
+	runAsync func(func())
 }
 
+const indexTimeout = 10 * time.Minute
+
 // NewDocumentService builds a DocumentService. maxSize is in bytes.
-func NewDocumentService(docs repository.DocumentRepository, store storage.ObjectStorage, maxSize int64) *DocumentService {
-	return &DocumentService{docs: docs, store: store, maxSize: maxSize}
+func NewDocumentService(docs repository.DocumentRepository, store storage.ObjectStorage, indexer rag.Indexer, maxSize int64) *DocumentService {
+	return &DocumentService{docs: docs, store: store, indexer: indexer, maxSize: maxSize, runAsync: func(f func()) { go f() }}
 }
+
+// SetAsyncRunner overrides how background indexing is executed (used in tests).
+func (s *DocumentService) SetAsyncRunner(run func(func())) { s.runAsync = run }
 
 // Upload validates the file, stores it and records its metadata.
 func (s *DocumentService) Upload(ctx context.Context, userID uuid.UUID, filename string, r io.Reader) (*domain.Document, error) {
@@ -54,6 +65,7 @@ func (s *DocumentService) Upload(ctx context.Context, userID uuid.UUID, filename
 		ContentType: contentType,
 		SizeBytes:   int64(len(data)),
 		ObjectKey:   fmt.Sprintf("%s/%s", userID, id), // never derived from user input
+		Status:      domain.StatusProcessing,
 		CreatedAt:   time.Now(),
 	}
 	if err := s.store.Put(ctx, doc.ObjectKey, bytes.NewReader(data), doc.SizeBytes, contentType); err != nil {
@@ -63,7 +75,53 @@ func (s *DocumentService) Upload(ctx context.Context, userID uuid.UUID, filename
 		_ = s.store.Delete(ctx, doc.ObjectKey) // avoid orphaned objects
 		return nil, err
 	}
+	s.runAsync(func() { s.index(doc) })
 	return doc, nil
+}
+
+// Reindex retries indexing of a document that is not currently being processed.
+func (s *DocumentService) Reindex(ctx context.Context, userID, id uuid.UUID) (*domain.Document, error) {
+	doc, err := s.docs.FindByIDForUser(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	started, err := s.docs.TryStartProcessing(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !started {
+		return nil, domain.ErrNotReindexable
+	}
+	doc.Status, doc.StatusNote = domain.StatusProcessing, ""
+	s.runAsync(func() { s.index(doc) })
+	return doc, nil
+}
+
+// index runs in the background and records the outcome on the document.
+func (s *DocumentService) index(doc *domain.Document) {
+	ctx, cancel := context.WithTimeout(context.Background(), indexTimeout)
+	defer cancel()
+
+	status, note := domain.StatusReady, ""
+	if err := s.indexer.IndexDocument(ctx, doc); err != nil {
+		status = domain.StatusFailed
+		note = "indexing failed, try again later"
+		if errors.Is(err, domain.ErrNoExtractableText) {
+			note = domain.ErrNoExtractableText.Error()
+		}
+		slog.Error("indexing failed", "document_id", doc.ID, "error", err)
+	}
+	err := s.docs.UpdateStatus(ctx, doc.ID, status, note)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		// The document was deleted while indexing: remove vectors that may have been written.
+		if derr := s.indexer.DeleteDocument(ctx, doc.UserID.String(), doc.ID.String()); derr != nil {
+			slog.Error("cleanup after concurrent delete failed", "document_id", doc.ID, "error", derr)
+		}
+		return
+	}
+	if err != nil {
+		slog.Error("update status failed", "document_id", doc.ID, "error", err)
+	}
 }
 
 // List returns the user's documents.
@@ -80,6 +138,10 @@ func (s *DocumentService) Get(ctx context.Context, userID, id uuid.UUID) (*domai
 func (s *DocumentService) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	doc, err := s.docs.FindByIDForUser(ctx, id, userID)
 	if err != nil {
+		return err
+	}
+	// Remove vectors first: if this fails the document stays, so deleted content is never searchable.
+	if err := s.indexer.DeleteDocument(ctx, userID.String(), id.String()); err != nil {
 		return err
 	}
 	if err := s.store.Delete(ctx, doc.ObjectKey); err != nil {

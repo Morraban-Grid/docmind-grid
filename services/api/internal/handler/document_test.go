@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/domain"
 )
 
 type fakeStore struct {
@@ -36,6 +39,27 @@ func (f *fakeStore) Delete(_ context.Context, key string) error {
 	defer f.mu.Unlock()
 	delete(f.objs, key)
 	return nil
+}
+
+type fakeIndexer struct {
+	indexErr    error
+	deleteErr   error
+	onIndex     func()
+	indexCalls  int
+	deleteCalls int
+}
+
+func (f *fakeIndexer) IndexDocument(_ context.Context, _ *domain.Document) error {
+	f.indexCalls++
+	if f.onIndex != nil {
+		f.onIndex()
+	}
+	return f.indexErr
+}
+
+func (f *fakeIndexer) DeleteDocument(_ context.Context, _, _ string) error {
+	f.deleteCalls++
+	return f.deleteErr
 }
 
 func docx(t *testing.T) []byte {
@@ -146,5 +170,127 @@ func TestUsersCannotAccessEachOthersDocuments(t *testing.T) {
 	}
 	if w := do(r, "GET", "/api/documents/not-a-uuid", "", alice); w.Code != http.StatusBadRequest {
 		t.Errorf("bad id: got %d, want 400", w.Code)
+	}
+}
+
+func uploadID(t *testing.T, r *gin.Engine, tok string) string {
+	t.Helper()
+	w := upload(r, tok, "a.pdf", []byte("%PDF-1.4"))
+	var doc struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &doc)
+	return doc.ID
+}
+
+func statusOf(t *testing.T, r *gin.Engine, tok, id string) string {
+	t.Helper()
+	w := do(r, "GET", "/api/documents/"+id, "", tok)
+	var doc struct {
+		Status string `json:"status"`
+		Note   string `json:"status_note"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &doc)
+	return doc.Status + "|" + doc.Note
+}
+
+func TestUploadTriggersIndexing(t *testing.T) {
+	r, idx := newTestEnv(t)
+	tok := signup(t, r, "a@b.co")
+	id := uploadID(t, r, tok)
+	if idx.indexCalls != 1 {
+		t.Fatalf("index calls = %d", idx.indexCalls)
+	}
+	if got := statusOf(t, r, tok, id); got != "ready|" {
+		t.Fatalf("status = %q", got)
+	}
+}
+
+func TestIndexingFailureAndReindex(t *testing.T) {
+	r, idx := newTestEnv(t)
+	tok := signup(t, r, "a@b.co")
+
+	idx.indexErr = errors.New("boom: internal detail")
+	id := uploadID(t, r, tok)
+	got := statusOf(t, r, tok, id)
+	if !strings.HasPrefix(got, "failed|") || strings.Contains(got, "boom") {
+		t.Fatalf("status = %q (must be failed and not leak internals)", got)
+	}
+
+	idx.indexErr = domain.ErrNoExtractableText
+	do(r, "POST", "/api/documents/"+id+"/reindex", "", tok)
+	if got := statusOf(t, r, tok, id); !strings.Contains(got, "scanned PDFs") {
+		t.Fatalf("status = %q", got)
+	}
+
+	idx.indexErr = nil
+	if w := do(r, "POST", "/api/documents/"+id+"/reindex", "", tok); w.Code != http.StatusAccepted {
+		t.Fatalf("reindex: %d %s", w.Code, w.Body)
+	}
+	if got := statusOf(t, r, tok, id); got != "ready|" {
+		t.Fatalf("status = %q", got)
+	}
+}
+
+func TestReindexRejectedWhileProcessingAndForOtherUsers(t *testing.T) {
+	r, idx := newTestEnv(t)
+	alice, bob := signup(t, r, "alice@b.co"), signup(t, r, "bob@b.co")
+	id := uploadID(t, r, alice)
+
+	// While a (re)index job is running the document is "processing": a second reindex is refused.
+	var during int
+	idx.onIndex = func() { during = do(r, "POST", "/api/documents/"+id+"/reindex", "", alice).Code }
+	if w := do(r, "POST", "/api/documents/"+id+"/reindex", "", alice); w.Code != http.StatusAccepted {
+		t.Fatalf("reindex = %d", w.Code)
+	}
+	if during != http.StatusConflict {
+		t.Fatalf("reindex while processing = %d, want 409", during)
+	}
+
+	idx.onIndex = nil
+	if w := do(r, "POST", "/api/documents/"+id+"/reindex", "", bob); w.Code != http.StatusNotFound {
+		t.Fatalf("bob reindex = %d, want 404", w.Code)
+	}
+}
+
+func TestDeleteRemovesVectorsFirst(t *testing.T) {
+	r, idx := newTestEnv(t)
+	tok := signup(t, r, "a@b.co")
+	id := uploadID(t, r, tok)
+
+	idx.deleteErr = errors.Join(domain.ErrRagUnavailable, errors.New("down"))
+	if w := do(r, "DELETE", "/api/documents/"+id, "", tok); w.Code != http.StatusBadGateway {
+		t.Fatalf("delete with rag down = %d, want 502", w.Code)
+	}
+	if w := do(r, "GET", "/api/documents/"+id, "", tok); w.Code != http.StatusOK {
+		t.Fatalf("document must remain after failed delete, got %d", w.Code)
+	}
+
+	idx.deleteErr = nil
+	if w := do(r, "DELETE", "/api/documents/"+id, "", tok); w.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d", w.Code)
+	}
+}
+
+func TestDeleteDuringIndexingCleansUpVectors(t *testing.T) {
+	r, idx := newTestEnv(t)
+	tok := signup(t, r, "a@b.co")
+	var id string
+	idx.onIndex = func() {
+		// Simulate the user deleting the document while the background job is running.
+		if id == "" {
+			w := do(r, "GET", "/api/documents", "", tok)
+			var docs []struct {
+				ID string `json:"id"`
+			}
+			_ = json.Unmarshal(w.Body.Bytes(), &docs)
+			id = docs[0].ID
+			do(r, "DELETE", "/api/documents/"+id, "", tok)
+		}
+	}
+	upload(r, tok, "a.pdf", []byte("%PDF-1.4"))
+	// One call from the explicit delete, one from the post-index cleanup.
+	if idx.deleteCalls != 2 {
+		t.Fatalf("delete calls = %d, want 2", idx.deleteCalls)
 	}
 }

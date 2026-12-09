@@ -94,6 +94,20 @@ func (h *DocumentHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// Reindex handles POST /api/documents/:id/reindex.
+func (h *DocumentHandler) Reindex(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	doc, err := h.svc.Reindex(c.Request.Context(), userID(c), id)
+	if err != nil {
+		writeDocError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, doc)
+}
+
 func parseID(c *gin.Context) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -111,6 +125,10 @@ func writeDocError(c *gin.Context, err error) {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
 	case errors.Is(err, domain.ErrUnsupportedFileType):
 		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": err.Error()})
+	case errors.Is(err, domain.ErrRagUnavailable):
+		c.JSON(http.StatusBadGateway, gin.H{"error": domain.ErrRagUnavailable.Error()})
+	case errors.Is(err, domain.ErrNotReindexable):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, domain.ErrEmptyFile):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:

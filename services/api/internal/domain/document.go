@@ -13,6 +13,13 @@ const (
 	ContentTypeDOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 )
 
+// Indexing statuses of a document.
+const (
+	StatusProcessing = "processing"
+	StatusReady      = "ready"
+	StatusFailed     = "failed"
+)
+
 // Document is the metadata of an uploaded file. The file itself lives in object storage.
 type Document struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
@@ -21,6 +28,8 @@ type Document struct {
 	ContentType string    `gorm:"not null" json:"content_type"`
 	SizeBytes   int64     `gorm:"not null" json:"size_bytes"`
 	ObjectKey   string    `gorm:"not null" json:"-"`
+	Status      string    `gorm:"not null;default:processing" json:"status"`
+	StatusNote  string    `json:"status_note,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
@@ -30,4 +39,7 @@ var (
 	ErrFileTooLarge        = errors.New("file too large")
 	ErrUnsupportedFileType = errors.New("unsupported file type: only PDF and DOCX are accepted")
 	ErrEmptyFile           = errors.New("file is empty")
+	ErrNoExtractableText   = errors.New("no extractable text in document (scanned PDFs are not supported)")
+	ErrRagUnavailable      = errors.New("document index service unavailable")
+	ErrNotReindexable      = errors.New("document is already being processed")
 )

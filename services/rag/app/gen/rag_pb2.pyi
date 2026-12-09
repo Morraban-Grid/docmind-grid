@@ -24,6 +24,18 @@ class IndexDocumentResponse(_message.Message):
     chunks_indexed: int
     def __init__(self, chunks_indexed: _Optional[int] = ...) -> None: ...
 
+class DeleteDocumentRequest(_message.Message):
+    __slots__ = ("document_id", "user_id")
+    DOCUMENT_ID_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    document_id: str
+    user_id: str
+    def __init__(self, document_id: _Optional[str] = ..., user_id: _Optional[str] = ...) -> None: ...
+
+class DeleteDocumentResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
 class QueryRequest(_message.Message):
     __slots__ = ("user_id", "question", "top_k")
     USER_ID_FIELD_NUMBER: _ClassVar[int]

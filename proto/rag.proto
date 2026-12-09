@@ -8,6 +8,8 @@ option go_package = "github.com/Morraban-Grid/docmind-grid/services/api/internal
 service RagService {
   // IndexDocument chunks, embeds and stores a document.
   rpc IndexDocument(IndexDocumentRequest) returns (IndexDocumentResponse);
+  // DeleteDocument removes all indexed chunks of a document. It is idempotent.
+  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
   // Query answers a question using the user's indexed documents.
   rpc Query(QueryRequest) returns (stream QueryChunk);
 }
@@ -22,6 +24,13 @@ message IndexDocumentRequest {
 message IndexDocumentResponse {
   int32 chunks_indexed = 1;
 }
+
+message DeleteDocumentRequest {
+  string document_id = 1;
+  string user_id = 2;
+}
+
+message DeleteDocumentResponse {}
 
 message QueryRequest {
   string user_id = 1;

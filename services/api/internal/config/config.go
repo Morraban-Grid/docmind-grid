@@ -23,6 +23,7 @@ type Config struct {
 	MinIOBucket    string
 	MinIOUseSSL    bool
 	MaxUploadBytes int64
+	RagGRPCAddr    string
 }
 
 // Load reads configuration from the environment and fails if required values are missing.
@@ -63,6 +64,7 @@ func Load() (Config, error) {
 		MinIOBucket:    getenv("MINIO_BUCKET", "documents"),
 		MinIOUseSSL:    getenv("MINIO_USE_SSL", "false") == "true",
 		MaxUploadBytes: maxMB << 20,
+		RagGRPCAddr:    getenv("RAG_GRPC_ADDR", "localhost:50051"),
 	}, nil
 }
 

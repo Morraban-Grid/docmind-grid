@@ -34,7 +34,8 @@ MIT
 | POST | `/api/documents` | Upload a PDF or DOCX (multipart field `file`, max `MAX_UPLOAD_MB`) |
 | GET | `/api/documents` | List your documents |
 | GET | `/api/documents/{id}` | Get one of your documents |
-| DELETE | `/api/documents/{id}` | Delete a document and its stored file |
+| DELETE | `/api/documents/{id}` | Delete a document, its stored file and its indexed chunks |
+| POST | `/api/documents/{id}/reindex` | Retry indexing (only when not already processing) |
 
 Passwords are hashed with bcrypt (cost 12). `JWT_SECRET` must be at least 32 bytes.
 
@@ -51,3 +52,10 @@ searches are filtered by it. Scanned PDFs without a text layer are rejected (no 
 
 The gRPC port is not published to the host; only the API container reaches it.
 Regenerate the Python stubs with `scripts/gen-proto-python.sh`.
+
+## Document lifecycle
+
+Uploading returns immediately with `status: "processing"`. The API indexes the document in the
+background through gRPC and the status becomes `ready` or `failed` (with a short `status_note`).
+Deleting a document removes its vectors first; if the RAG service is unreachable the delete
+fails with 502 so that deleted content can never remain searchable.

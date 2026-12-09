@@ -27,6 +27,12 @@ const testSecret = "0123456789abcdef0123456789abcdef"
 
 func newTestRouter(t *testing.T) *gin.Engine {
 	t.Helper()
+	r, _ := newTestEnv(t)
+	return r
+}
+
+func newTestEnv(t *testing.T) (*gin.Engine, *fakeIndexer) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{TranslateError: true})
 	if err != nil {
@@ -40,8 +46,10 @@ func newTestRouter(t *testing.T) *gin.Engine {
 		t.Fatal(err)
 	}
 	svc := service.NewAuthService(repository.NewUserRepository(db), tokens)
-	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), newFakeStore(), testMaxUpload)
-	return handler.NewRouter(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), svc, docSvc, testMaxUpload, tokens)
+	idx := &fakeIndexer{}
+	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), newFakeStore(), idx, testMaxUpload)
+	docSvc.SetAsyncRunner(func(f func()) { f() }) // run indexing synchronously in tests
+	return handler.NewRouter(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), svc, docSvc, testMaxUpload, tokens), idx
 }
 
 func do(r http.Handler, method, path, body, token string) *httptest.ResponseRecorder {

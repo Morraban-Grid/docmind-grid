@@ -101,3 +101,20 @@ def test_grpc_servicer_maps_errors() -> None:
         servicer.IndexDocument(rag_pb2.IndexDocumentRequest(), Ctx())
     with pytest.raises(RuntimeError, match=grpc.StatusCode.INTERNAL.name):
         servicer.IndexDocument(req("missing"), Ctx())
+
+
+def test_grpc_delete_document_is_idempotent_and_scoped() -> None:
+    svc, store, emb = build({"k": make_docx(["Alpha beta gamma"])})
+    servicer = RagServicer(svc)
+    svc.index_document("u", "d", "k", DOCX)
+    query = emb.embed(["alpha"])[0]
+
+    # Another user's delete request must not touch this user's chunks.
+    servicer.DeleteDocument(rag_pb2.DeleteDocumentRequest(document_id="d", user_id="x"), Ctx())
+    assert len(store.search("u", query, top_k=5)) == 1
+
+    for _ in range(2):  # second call proves idempotency
+        servicer.DeleteDocument(rag_pb2.DeleteDocumentRequest(document_id="d", user_id="u"), Ctx())
+    assert store.search("u", query, top_k=5) == []
+    with pytest.raises(RuntimeError, match=grpc.StatusCode.INVALID_ARGUMENT.name):
+        servicer.DeleteDocument(rag_pb2.DeleteDocumentRequest(), Ctx())

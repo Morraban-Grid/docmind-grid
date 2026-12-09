@@ -16,6 +16,10 @@ type DocumentRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.Document, error)
 	FindByIDForUser(ctx context.Context, id, userID uuid.UUID) (*domain.Document, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
+	// UpdateStatus changes indexing status; it returns ErrDocumentNotFound if the document is gone.
+	UpdateStatus(ctx context.Context, id uuid.UUID, status, note string) error
+	// TryStartProcessing atomically moves a non-processing document to processing.
+	TryStartProcessing(ctx context.Context, id, userID uuid.UUID) (bool, error)
 }
 
 type gormDocumentRepository struct{ db *gorm.DB }
@@ -51,4 +55,23 @@ func (r *gormDocumentRepository) Delete(ctx context.Context, id, userID uuid.UUI
 		return domain.ErrDocumentNotFound
 	}
 	return nil
+}
+
+func (r *gormDocumentRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status, note string) error {
+	res := r.db.WithContext(ctx).Model(&domain.Document{}).Where("id = ?", id).
+		Updates(map[string]any{"status": status, "status_note": note})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrDocumentNotFound
+	}
+	return nil
+}
+
+func (r *gormDocumentRepository) TryStartProcessing(ctx context.Context, id, userID uuid.UUID) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&domain.Document{}).
+		Where("id = ? AND user_id = ? AND status <> ?", id, userID, domain.StatusProcessing).
+		Updates(map[string]any{"status": domain.StatusProcessing, "status_note": ""})
+	return res.RowsAffected == 1, res.Error
 }

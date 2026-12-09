@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\trag.proto\x12\x0e\x64ocmind.rag.v1\"f\n\x14IndexDocumentRequest\x12\x13\n\x0b\x64ocument_id\x18\x01 \x01(\t\x12\x0f\n\x07user_id\x18\x02 \x01(\t\x12\x12\n\nobject_key\x18\x03 \x01(\t\x12\x14\n\x0c\x63ontent_type\x18\x04 \x01(\t\"/\n\x15IndexDocumentResponse\x12\x16\n\x0e\x63hunks_indexed\x18\x01 \x01(\x05\"@\n\x0cQueryRequest\x12\x0f\n\x07user_id\x18\x01 \x01(\t\x12\x10\n\x08question\x18\x02 \x01(\t\x12\r\n\x05top_k\x18\x03 \x01(\x05\"<\n\x06Source\x12\x13\n\x0b\x64ocument_id\x18\x01 \x01(\t\x12\x0c\n\x04page\x18\x02 \x01(\x05\x12\x0f\n\x07snippet\x18\x03 \x01(\t\"C\n\nQueryChunk\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\'\n\x07sources\x18\x02 \x03(\x0b\x32\x16.docmind.rag.v1.Source2\xaf\x01\n\nRagService\x12\\\n\rIndexDocument\x12$.docmind.rag.v1.IndexDocumentRequest\x1a%.docmind.rag.v1.IndexDocumentResponse\x12\x43\n\x05Query\x12\x1c.docmind.rag.v1.QueryRequest\x1a\x1a.docmind.rag.v1.QueryChunk0\x01\x42\x44ZBgithub.com/Morraban-Grid/docmind-grid/services/api/internal/rag/pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\trag.proto\x12\x0e\x64ocmind.rag.v1\"f\n\x14IndexDocumentRequest\x12\x13\n\x0b\x64ocument_id\x18\x01 \x01(\t\x12\x0f\n\x07user_id\x18\x02 \x01(\t\x12\x12\n\nobject_key\x18\x03 \x01(\t\x12\x14\n\x0c\x63ontent_type\x18\x04 \x01(\t\"/\n\x15IndexDocumentResponse\x12\x16\n\x0e\x63hunks_indexed\x18\x01 \x01(\x05\"=\n\x15\x44\x65leteDocumentRequest\x12\x13\n\x0b\x64ocument_id\x18\x01 \x01(\t\x12\x0f\n\x07user_id\x18\x02 \x01(\t\"\x18\n\x16\x44\x65leteDocumentResponse\"@\n\x0cQueryRequest\x12\x0f\n\x07user_id\x18\x01 \x01(\t\x12\x10\n\x08question\x18\x02 \x01(\t\x12\r\n\x05top_k\x18\x03 \x01(\x05\"<\n\x06Source\x12\x13\n\x0b\x64ocument_id\x18\x01 \x01(\t\x12\x0c\n\x04page\x18\x02 \x01(\x05\x12\x0f\n\x07snippet\x18\x03 \x01(\t\"C\n\nQueryChunk\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\'\n\x07sources\x18\x02 \x03(\x0b\x32\x16.docmind.rag.v1.Source2\x90\x02\n\nRagService\x12\\\n\rIndexDocument\x12$.docmind.rag.v1.IndexDocumentRequest\x1a%.docmind.rag.v1.IndexDocumentResponse\x12_\n\x0e\x44\x65leteDocument\x12%.docmind.rag.v1.DeleteDocumentRequest\x1a&.docmind.rag.v1.DeleteDocumentResponse\x12\x43\n\x05Query\x12\x1c.docmind.rag.v1.QueryRequest\x1a\x1a.docmind.rag.v1.QueryChunk0\x01\x42\x44ZBgithub.com/Morraban-Grid/docmind-grid/services/api/internal/rag/pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,12 +36,16 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_INDEXDOCUMENTREQUEST']._serialized_end=131
   _globals['_INDEXDOCUMENTRESPONSE']._serialized_start=133
   _globals['_INDEXDOCUMENTRESPONSE']._serialized_end=180
-  _globals['_QUERYREQUEST']._serialized_start=182
-  _globals['_QUERYREQUEST']._serialized_end=246
-  _globals['_SOURCE']._serialized_start=248
-  _globals['_SOURCE']._serialized_end=308
-  _globals['_QUERYCHUNK']._serialized_start=310
-  _globals['_QUERYCHUNK']._serialized_end=377
-  _globals['_RAGSERVICE']._serialized_start=380
-  _globals['_RAGSERVICE']._serialized_end=555
+  _globals['_DELETEDOCUMENTREQUEST']._serialized_start=182
+  _globals['_DELETEDOCUMENTREQUEST']._serialized_end=243
+  _globals['_DELETEDOCUMENTRESPONSE']._serialized_start=245
+  _globals['_DELETEDOCUMENTRESPONSE']._serialized_end=269
+  _globals['_QUERYREQUEST']._serialized_start=271
+  _globals['_QUERYREQUEST']._serialized_end=335
+  _globals['_SOURCE']._serialized_start=337
+  _globals['_SOURCE']._serialized_end=397
+  _globals['_QUERYCHUNK']._serialized_start=399
+  _globals['_QUERYCHUNK']._serialized_end=466
+  _globals['_RAGSERVICE']._serialized_start=469
+  _globals['_RAGSERVICE']._serialized_end=741
 # @@protoc_insertion_point(module_scope)

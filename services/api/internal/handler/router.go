@@ -28,5 +28,6 @@ func NewRouter(logger *slog.Logger, svc *service.AuthService, docSvc *service.Do
 	protected.GET("/documents", d.List)
 	protected.GET("/documents/:id", d.Get)
 	protected.DELETE("/documents/:id", d.Delete)
+	protected.POST("/documents/:id/reindex", d.Reindex)
 	return r
 }

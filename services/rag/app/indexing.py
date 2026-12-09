@@ -47,3 +47,7 @@ class IndexingService:
         self._store.upsert(user_id, document_id, chunks, vectors)
         log.info("indexed document", extra={"document_id": document_id, "chunks": len(chunks)})
         return len(chunks)
+
+    def delete_document(self, user_id: str, document_id: str) -> None:
+        """Remove all chunks of a document. Safe to call for unknown documents."""
+        self._store.delete_document(user_id, document_id)
