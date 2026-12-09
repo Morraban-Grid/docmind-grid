@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package docmind.rag.v1;
+
+option go_package = "github.com/Morraban-Grid/docmind-grid/services/api/internal/rag/pb";
+
+// RagService is implemented by the Python service and called by the Go API.
+service RagService {
+  // IndexDocument chunks, embeds and stores a document.
+  rpc IndexDocument(IndexDocumentRequest) returns (IndexDocumentResponse);
+  // Query answers a question using the user's indexed documents.
+  rpc Query(QueryRequest) returns (stream QueryChunk);
+}
+
+message IndexDocumentRequest {
+  string document_id = 1;
+  string user_id = 2;
+  string object_key = 3;
+}
+
+message IndexDocumentResponse {
+  int32 chunks_indexed = 1;
+}
+
+message QueryRequest {
+  string user_id = 1;
+  string question = 2;
+  int32 top_k = 3;
+}
+
+message Source {
+  string document_id = 1;
+  int32 page = 2;
+  string snippet = 3;
+}
+
+message QueryChunk {
+  string text = 1;
+  repeated Source sources = 2;
+}
