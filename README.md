@@ -137,3 +137,7 @@ couple of minutes. Without a GPU, expect tens of seconds per answer.
 Vectors from different models cannot be compared, so each model uses its own Qdrant collection
 (`QDRANT_COLLECTION`). After changing `EMBEDDING_MODEL`, set a new collection name and press
 **Reindex** on existing documents. The first indexing run downloads the model (about 470 MB).
+
+If the API restarts while a document is being indexed, it is marked `failed` on the next start so
+you can press **Reindex** (this assumes a single API instance). Citation numbers that do not match
+a source are corrected or removed while the answer streams.

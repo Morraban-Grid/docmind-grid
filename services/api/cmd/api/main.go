@@ -56,6 +56,14 @@ func run(logger *slog.Logger) error {
 	gin.SetMode(gin.ReleaseMode)
 	authSvc := service.NewAuthService(repository.NewUserRepository(db), tokens)
 	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), store, ragClient, cfg.MaxUploadBytes)
+	recovered, err := docSvc.RecoverInterrupted(context.Background())
+	if err != nil {
+		return err
+	}
+	if recovered > 0 {
+		logger.Warn("marked interrupted documents as failed", "count", recovered)
+	}
+
 	r := handler.NewRouter(handler.Deps{
 		Logger: logger, Auth: authSvc, Documents: docSvc, Querier: ragClient,
 		Tokens: tokens, MaxUpload: cfg.MaxUploadBytes,

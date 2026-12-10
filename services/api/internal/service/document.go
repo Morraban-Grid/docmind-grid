@@ -97,6 +97,15 @@ func (s *DocumentService) Reindex(ctx context.Context, userID, id uuid.UUID) (*d
 	return doc, nil
 }
 
+// InterruptedNote explains why a document failed after an API restart.
+const InterruptedNote = "indexing was interrupted by a restart, press Reindex"
+
+// RecoverInterrupted marks documents left in processing by a previous run as failed, so they
+// can be reindexed. Call it once at startup; it assumes a single API instance.
+func (s *DocumentService) RecoverInterrupted(ctx context.Context) (int64, error) {
+	return s.docs.FailAllProcessing(ctx, InterruptedNote)
+}
+
 // index runs in the background and records the outcome on the document.
 func (s *DocumentService) index(doc *domain.Document) {
 	ctx, cancel := context.WithTimeout(context.Background(), indexTimeout)

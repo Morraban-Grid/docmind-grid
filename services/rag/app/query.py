@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from app.citations import fix_citations
 from app.embeddings import Embedder
 from app.llm import LLMProvider
 from app.vectorstore import SearchHit, VectorStore
@@ -66,5 +67,6 @@ class QueryService:
             return
 
         yield Event(sources=tuple(hits))
-        for token in self._llm.stream(SYSTEM_PROMPT, build_prompt(question, hits)):
-            yield Event(text=token)
+        tokens = self._llm.stream(SYSTEM_PROMPT, build_prompt(question, hits))
+        for text in fix_citations(tokens, len(hits)):
+            yield Event(text=text)

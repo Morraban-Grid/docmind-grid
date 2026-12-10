@@ -20,6 +20,8 @@ type DocumentRepository interface {
 	UpdateStatus(ctx context.Context, id uuid.UUID, status, note string) error
 	// TryStartProcessing atomically moves a non-processing document to processing.
 	TryStartProcessing(ctx context.Context, id, userID uuid.UUID) (bool, error)
+	// FailAllProcessing marks every document still in processing as failed and returns how many.
+	FailAllProcessing(ctx context.Context, note string) (int64, error)
 }
 
 type gormDocumentRepository struct{ db *gorm.DB }
@@ -74,4 +76,11 @@ func (r *gormDocumentRepository) TryStartProcessing(ctx context.Context, id, use
 		Where("id = ? AND user_id = ? AND status <> ?", id, userID, domain.StatusProcessing).
 		Updates(map[string]any{"status": domain.StatusProcessing, "status_note": ""})
 	return res.RowsAffected == 1, res.Error
+}
+
+func (r *gormDocumentRepository) FailAllProcessing(ctx context.Context, note string) (int64, error) {
+	res := r.db.WithContext(ctx).Model(&domain.Document{}).
+		Where("status = ?", domain.StatusProcessing).
+		Updates(map[string]any{"status": domain.StatusFailed, "status_note": note})
+	return res.RowsAffected, res.Error
 }
