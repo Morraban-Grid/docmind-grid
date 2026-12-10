@@ -16,7 +16,7 @@ function Shell() {
   if (!user) return <AuthForm />
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
       <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <h1 className="font-bold">docmind-grid</h1>
         <div className="flex items-center gap-3 text-sm">
@@ -26,8 +26,8 @@ function Shell() {
           </button>
         </div>
       </header>
-      <main className="grid min-h-0 flex-1 gap-6 p-4 md:grid-cols-[22rem_1fr]">
-        <div className="min-h-0 overflow-y-auto">
+      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-6 p-4 md:grid-cols-[22rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+        <div className="max-h-[35vh] min-h-0 overflow-y-auto md:max-h-none">
           <DocumentPanel />
         </div>
         <ChatPanel />

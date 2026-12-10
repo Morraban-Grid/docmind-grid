@@ -20,10 +20,11 @@ export default function ChatPanel() {
   const [busy, setBusy] = useState(false)
   const abort = useRef<AbortController | null>(null)
   const nextId = useRef(1)
-  const bottom = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' })
+    // Scroll only the message list; scrollIntoView would also move the whole page.
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [messages])
 
   useEffect(() => () => abort.current?.abort(), [])
@@ -74,8 +75,12 @@ export default function ChatPanel() {
   }
 
   return (
-    <section aria-label="Chat" className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-live="polite">
+    <section aria-label="Chat" className="flex h-full min-h-0 min-w-0 flex-col">
+      <div
+        ref={log}
+        className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto pr-1 [overflow-wrap:anywhere]"
+        aria-live="polite"
+      >
         {messages.length === 0 && (
           <p className="text-sm text-slate-500">
             Ask a question about your documents. Answers cite their sources as [1], [2]…
@@ -92,6 +97,9 @@ export default function ChatPanel() {
               {m.text}
               {m.streaming && <span className="animate-pulse">▍</span>}
             </p>
+            {m.streaming && !m.text && (
+              <p className="text-sm text-slate-500">Generating the answer… this can take a while without a GPU.</p>
+            )}
             {m.error && (
               <p role="alert" className="mt-2 rounded-md bg-red-950 px-3 py-2 text-sm text-red-300">
                 {m.error}
@@ -111,7 +119,6 @@ export default function ChatPanel() {
             )}
           </article>
         ))}
-        <div ref={bottom} />
       </div>
 
       <form onSubmit={ask} className="mt-3 flex gap-2">

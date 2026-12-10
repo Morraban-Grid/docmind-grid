@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthContext'
@@ -154,6 +154,25 @@ describe('ChatPanel', () => {
     await userEvent.type(screen.getByLabelText('Question'), 'hi')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('document index service unavailable')
+  })
+
+  it('shows a progress hint until the first token arrives', async () => {
+    let send: (t: string) => void = () => {}
+    let finish: () => void = () => {}
+    vi.spyOn(client, 'streamQuery').mockImplementation(
+      (_q, handlers) =>
+        new Promise<void>((resolve) => {
+          send = handlers.onToken
+          finish = resolve
+        }),
+    )
+    render(<ChatPanel />)
+    await userEvent.type(screen.getByLabelText('Question'), 'hi')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(screen.getByText(/Generating the answer/)).toBeInTheDocument()
+    act(() => send('Hello'))
+    expect(screen.queryByText(/Generating the answer/)).not.toBeInTheDocument()
+    await act(async () => finish())
   })
 
   it('does not submit blank questions', () => {
