@@ -1,143 +1,175 @@
 # docmind-grid
 
-Private document intelligence system based on Retrieval-Augmented Generation (RAG).
+[![CI](https://github.com/Morraban-Grid/docmind-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/Morraban-Grid/docmind-grid/actions/workflows/ci.yml)
+[![Security](https://github.com/Morraban-Grid/docmind-grid/actions/workflows/security.yml/badge.svg)](https://github.com/Morraban-Grid/docmind-grid/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> Work in progress. This repository was restarted from scratch.
+Ask questions about your own PDF and DOCX files and get streamed answers that cite the file and page
+they came from. It is a Retrieval-Augmented Generation (RAG) system that runs entirely on your
+machine with free, open-source tools.
 
-## Planned stack
+![Chat with cited sources](docs/images/chat.png)
 
-- Go (Gin, GORM, slog) - core orchestration and REST API
-- Python (FastAPI) - AI pipeline
-- gRPC - inter-service communication
-- PostgreSQL, Qdrant, MinIO
-- Ollama (default) with an optional Claude Code provider
-- React, Vite, TypeScript, Tailwind CSS - frontend
-- Docker, GitHub Actions, Gitleaks, CodeQL, Trivy
+*Screenshot taken with made-up documents.*
 
-## Privacy note
+## Features
 
-The optional `claude-code` provider sends document fragments to Anthropic.
-Use only non-sensitive test documents with it. Ollama keeps everything local.
+- Accounts with JWT authentication; every user sees only their own documents
+- PDF and DOCX upload with background indexing and live status
+- Multilingual semantic search (documents and questions can be in different languages)
+- Streaming answers with numbered citations (file, page, excerpt)
+- Local LLM through Ollama on CPU or GPU, with an optional Claude Code provider
 
-## License
+## Architecture
 
-MIT
+```mermaid
+flowchart LR
+    B[Browser<br/>React + TypeScript] -->|HTTP / SSE| N[Nginx]
+    N -->|REST| A[API<br/>Go, Gin, GORM]
+    A --> P[(PostgreSQL<br/>users, metadata)]
+    A -->|files| M[(MinIO)]
+    A -->|gRPC + token| R[RAG service<br/>Python]
+    R -->|read files| M
+    R -->|vectors| Q[(Qdrant)]
+    R -->|prompt| L[Ollama<br/>or claude -p]
+```
 
-## API (authentication)
+**Indexing.** The API validates and stores the file, answers immediately with `processing`, and asks
+the RAG service to extract the text, split it into overlapping chunks (LangChain splitters), embed
+them (`intfloat/multilingual-e5-small`) and save them in Qdrant.
+
+**Querying.** The question is embedded, the closest chunks *of that user only* are retrieved, and the
+model is asked to answer from those excerpts and cite them. Tokens travel from the model to the
+browser over gRPC streaming and Server-Sent Events.
+
+| Part | Technology |
+| --- | --- |
+| API | Go, Gin, GORM, `log/slog` |
+| RAG service | Python, FastAPI, gRPC, sentence-transformers, pypdf, python-docx |
+| Data | PostgreSQL, Qdrant, MinIO |
+| LLM | Ollama (`llama3.2:3b`), optional Claude Code CLI |
+| Frontend | React, Vite, TypeScript, Tailwind CSS |
+| Delivery | Docker Compose, GitHub Actions, Gitleaks, CodeQL, Trivy |
+
+## Quick start
+
+Requirements: Docker with Compose, `make`, and about 8 GB of RAM.
+
+```sh
+cp .env.example .env     # replace every CHANGE_ME value (openssl rand -hex 24)
+make up                  # CPU. With an NVIDIA GPU: make up-gpu
+make pull-model          # once, about 2 GB
+```
+
+Open <http://localhost:3000>. The first document you index also downloads the embedding model
+(about 470 MB). `make down` stops everything and keeps your data.
+
+Answer times measured on a laptop: roughly 7-40 s on CPU, and about 1 s on an RTX 5060 once the
+model is loaded (the very first GPU load can take a couple of minutes).
+
+![Sign in](docs/images/sign-in.png)
+
+## API
+
+All endpoints except `health`, `register` and `login` require `Authorization: Bearer <token>`.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/api/auth/register` | Create an account (`email`, `password` 8-72 bytes) |
-| POST | `/api/auth/login` | Returns a 1-hour JWT access token |
-| GET | `/api/me` | Current user (requires `Authorization: Bearer <token>`) |
 | GET | `/api/health` | Liveness check |
-| POST | `/api/documents` | Upload a PDF or DOCX (multipart field `file`, max `MAX_UPLOAD_MB`) |
+| POST | `/api/auth/register` | Create an account (`email`, `password` of 8-72 bytes) |
+| POST | `/api/auth/login` | Returns a 1-hour access token |
+| GET | `/api/me` | Current user |
+| POST | `/api/documents` | Upload a PDF or DOCX (multipart field `file`) |
 | GET | `/api/documents` | List your documents |
-| GET | `/api/documents/{id}` | Get one of your documents |
-| DELETE | `/api/documents/{id}` | Delete a document, its stored file and its indexed chunks |
-| POST | `/api/documents/{id}/reindex` | Retry indexing (only when not already processing) |
+| GET | `/api/documents/{id}` | Get one document |
+| POST | `/api/documents/{id}/reindex` | Index it again |
+| DELETE | `/api/documents/{id}` | Delete the file, its metadata and its vectors |
+| POST | `/api/query` | Ask a question: `{"question": "...", "top_k": 4}` |
 
-Passwords are hashed with bcrypt (cost 12). `JWT_SECRET` must be at least 32 bytes.
+`/api/query` streams Server-Sent Events: `sources` (first), `token` (repeated), then `done`, or
+`error` if the stream breaks. The gRPC contract is in [`proto/rag.proto`](proto/rag.proto).
 
-Uploads are validated by file signature (not only extension) and stored in MinIO under
-server-generated keys. Users can only see and delete their own documents.
+## Configuration
 
-## RAG service (indexing)
+The main variables in `.env` (see [`.env.example`](.env.example)):
 
-The Python service exposes a gRPC `IndexDocument` call (see `proto/rag.proto`). It reads the file
-from MinIO, extracts text (PDF via `pypdf`, DOCX via `python-docx`), splits it into overlapping
-chunks (LangChain text splitters), embeds them locally with `sentence-transformers`
-(`intfloat/multilingual-e5-small`, so documents and questions may be in different languages) and stores them in Qdrant. Every vector carries the owner's `user_id`, and all
-searches are filtered by it. Scanned PDFs without a text layer are rejected (no OCR yet).
-
-The gRPC port is not published to the host; only the API container reaches it.
-Regenerate the Python stubs with `scripts/gen-proto-python.sh`.
-
-## Document lifecycle
-
-Uploading returns immediately with `status: "processing"`. The API indexes the document in the
-background through gRPC and the status becomes `ready` or `failed` (with a short `status_note`).
-Deleting a document removes its vectors first; if the RAG service is unreachable the delete
-fails with 502 so that deleted content can never remain searchable.
-
-## Asking questions
-
-`POST /api/query` with `{"question": "...", "top_k": 4}` streams the answer as Server-Sent Events:
-
-| Event | Payload |
+| Variable | Purpose |
 | --- | --- |
-| `sources` | `[{document_id, filename, page, snippet}]`, sent first |
-| `token` | `{"text": "..."}`, repeated |
-| `done` | `{}` |
-| `error` | `{"error": "..."}` if the stream breaks after it started |
+| `JWT_SECRET` | Signs access tokens, at least 32 bytes |
+| `INTERNAL_TOKEN` | Shared secret between API and RAG service, at least 16 characters |
+| `MAX_UPLOAD_MB` | Upload limit, default 10 (the web client also enforces 10) |
+| `LLM_PROVIDER` | `ollama` (default) or `claude-code` |
+| `OLLAMA_MODEL` | Default `llama3.2:3b` |
 
-The service retrieves the most relevant chunks from the caller's documents only, asks the model to
-answer using just those excerpts and to cite them as `[1]`, `[2]`... When nothing relevant is found
-it answers that without calling the model. Excerpts are treated as untrusted data in the prompt.
+Each embedding model needs its own Qdrant collection (`QDRANT_COLLECTION`). After changing
+`EMBEDDING_MODEL`, set a new collection name and reindex your documents.
 
-Pull the default model once before the first query:
+## Security and privacy
 
-```sh
-docker compose -f deployments/docker-compose.yml exec ollama ollama pull llama3.2:3b
-```
+- Passwords hashed with bcrypt (cost 12); login errors are the same for unknown email and wrong
+  password (registration does report that an email is already taken)
+- Uploads checked by file signature, not just extension, and stored under server-generated keys
+- Another user's document returns `404`; vector searches always filter by owner
+- Deleting removes vectors first, and fails if it cannot, so deleted text is never searchable
+- Document text is treated as untrusted data in the prompt, and model output is rendered as text
+- gRPC calls require a shared token; Docker-published ports are bound to `127.0.0.1`
+- Gitleaks, CodeQL and Trivy run in CI
 
-## Claude Code provider (optional)
+This is a local portfolio project. Before exposing it to a network you would need TLS, rate
+limiting and token revocation.
 
-Ollama is the default and keeps everything on your machine. As an optional alternative the RAG
-service can answer by calling the local `claude -p` CLI, which uses your existing Claude
-subscription (no extra API cost; it consumes your plan's usage). It is meant for **personal, local
-use only** - do not expose a deployment that runs on your personal subscription.
+## Optional: Claude Code provider
 
-> **Privacy warning:** this provider sends the retrieved document excerpts and the question to
-> Anthropic. Use only non-sensitive test documents. The service refuses to start with this provider
-> unless `CLAUDE_CODE_PRIVACY_ACK=true` is set.
+Instead of Ollama, the RAG service can answer through the local `claude -p` CLI using your own
+Claude subscription. It consumes your plan's usage and is meant for **personal, local use only**.
 
-The CLI runs with all tools, MCP servers, skills and settings disabled, from an empty temporary
-directory, with the prompt on stdin, so a malicious document cannot make it act on your machine.
+> **Privacy warning:** the question and the retrieved excerpts are sent to Anthropic. Use only
+> non-sensitive test documents. The service refuses to start with this provider unless
+> `CLAUDE_CODE_PRIVACY_ACK=true`.
 
-Because the `claude` CLI lives on your computer, the RAG service runs on the host while the rest
-stays in Docker:
+The CLI runs with tools, MCP servers, skills and settings disabled, from an empty temporary
+directory, with the prompt on stdin. Because it lives on your computer, the RAG service runs on the
+host (set up its virtual environment first, see below). In this mode its gRPC port listens on your
+machine's network interfaces and is protected by `INTERNAL_TOKEN`:
 
 ```sh
 # in .env: CLAUDE_CODE_PRIVACY_ACK=true
 make up-claude-code      # Docker stack without the rag container
-make run-rag-host        # rag service on the host with LLM_PROVIDER=claude-code
+make run-rag-host        # in another terminal
 ```
 
-The gRPC port is protected by `INTERNAL_TOKEN`, since in this mode it listens on the host.
+## Development
 
-## Frontend
-
-React + Vite + TypeScript + Tailwind CSS (`web/`). Sign in or register, upload PDF/DOCX files with
-live indexing status (`processing` -> `ready`/`failed`), reindex or delete them, and chat with
-streaming answers whose numbered citations list the source file and page.
+Requirements: Go (version in `services/api/go.mod`), Python 3.12, Node 22 and `uv`.
 
 ```sh
-cd web && npm install && npm run dev   # http://localhost:5173, proxies /api to localhost:8080
-npm test                                # Vitest + Testing Library
+cd services/rag && python3 -m venv .venv && . .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+uv pip install -r pyproject.toml --group dev
+deactivate && cd ../..
+
+cd web && npm install && cd ..
+
+make test                # Go, Python and web tests, plus the web build
+make lint
 ```
 
-Notes: the access token is kept in `sessionStorage` (cleared when the tab closes) and a rejected
-token signs the user out. Model output is rendered as plain text, never as HTML.
+For frontend work, `cd web && npm run dev` serves <http://localhost:5173> and proxies `/api` to
+the API on port 8080. gRPC stubs are regenerated with `scripts/gen-proto-go.sh` and
+`scripts/gen-proto-python.sh`.
 
-## Run the whole stack
+## Known limitations
 
-```sh
-cp .env.example .env     # replace every CHANGE_ME value
-make up                  # or: make up-gpu  (NVIDIA GPU for Ollama)
-make pull-model          # once
-```
+- Scanned PDFs without a text layer are rejected (no OCR)
+- `llama3.2:3b` can fail to answer in one language from a document written in another, even when
+  retrieval finds the right passage
+- Only the closest few chunks reach the model, so "summarize this whole document" gives a partial
+  answer
+- The relevance threshold is coarse: some unrelated questions reach the model, which is told to say
+  it cannot find the answer
+- No refresh tokens or rate limiting; the schema is managed with GORM `AutoMigrate`
+- Recovery of interrupted indexing assumes a single API instance
 
-Open http://localhost:3000. `make down` stops everything and keeps your data.
-On a laptop RTX 5060 a warm answer takes about a second; the very first GPU load can take a
-couple of minutes. Without a GPU, expect tens of seconds per answer.
+## License
 
-## Changing the embedding model
-
-Vectors from different models cannot be compared, so each model uses its own Qdrant collection
-(`QDRANT_COLLECTION`). After changing `EMBEDDING_MODEL`, set a new collection name and press
-**Reindex** on existing documents. The first indexing run downloads the model (about 470 MB).
-
-If the API restarts while a document is being indexed, it is marked `failed` on the next start so
-you can press **Reindex** (this assumes a single API instance). Citation numbers that do not match
-a source are corrected or removed while the answer streams.
+[MIT](LICENSE)

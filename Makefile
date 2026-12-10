@@ -1,8 +1,7 @@
-COMPOSE_GPU = $(COMPOSE) -f deployments/docker-compose.gpu.yml
-
 .PHONY: up-gpu pull-model up down test lint up-claude-code run-rag-host
 
 COMPOSE = docker compose -f deployments/docker-compose.yml --env-file .env
+COMPOSE_GPU = $(COMPOSE) -f deployments/docker-compose.gpu.yml
 
 up:
 	$(COMPOSE) up -d --build
