@@ -162,6 +162,13 @@ For frontend work, `cd web && npm run dev` serves <http://localhost:5173> and pr
 the running Docker stack (set `API_URL=http://localhost:8080` if you run the Go API directly). gRPC stubs are regenerated with `scripts/gen-proto-go.sh` and
 `scripts/gen-proto-python.sh`.
 
+## Database migrations
+
+The schema lives in versioned SQL files under `services/api/internal/migrations/sql` (goose). They
+are embedded in the API binary and applied on startup, under a database lock. To change the schema,
+add a new numbered file; never edit one that has been applied. Migration tests need a disposable
+PostgreSQL (`TEST_POSTGRES_DSN`, they drop its tables) and run in CI.
+
 ## Known limitations
 
 - Scanned PDFs without a text layer are rejected (no OCR)
@@ -171,7 +178,7 @@ the running Docker stack (set `API_URL=http://localhost:8080` if you run the Go 
   answer
 - The relevance threshold is coarse: some unrelated questions reach the model, which is told to say
   it cannot find the answer
-- No refresh tokens; rate limits live in memory and reset when the API restarts; the schema is managed with GORM `AutoMigrate`
+- No refresh tokens; rate limits live in memory and reset when the API restarts
 - Recovery of interrupted indexing assumes a single API instance
 
 ## License

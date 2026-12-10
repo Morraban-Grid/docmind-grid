@@ -11,6 +11,7 @@ import (
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/auth"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/config"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/handler"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/migrations"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/rag"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/ratelimit"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/repository"
@@ -41,6 +42,16 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	applied, err := migrations.Up(context.Background(), sqlDB)
+	if err != nil {
+		return err
+	}
+	logger.Info("database schema ready", "migrations_applied", applied)
 
 	store, err := storage.NewMinIO(context.Background(), cfg.MinIOEndpoint, cfg.MinIOAccessKey,
 		cfg.MinIOSecretKey, cfg.MinIOBucket, cfg.MinIOUseSSL)
