@@ -97,6 +97,7 @@ The main variables in `.env` (see [`.env.example`](.env.example)):
 | --- | --- |
 | `JWT_SECRET` | Signs access tokens, at least 32 bytes |
 | `INTERNAL_TOKEN` | Shared secret between API and RAG service, at least 16 characters |
+| `RATE_LIMIT_AUTH_PER_MIN`, `RATE_LIMIT_QUERY_PER_MIN`, `MAX_CONCURRENT_QUERIES` | Defaults 10, 10 and 2 |
 | `MAX_UPLOAD_MB` | Upload limit, default 10 (the web client also enforces 10) |
 | `LLM_PROVIDER` | `ollama` (default) or `claude-code` |
 | `OLLAMA_MODEL` | Default `llama3.2:3b` |
@@ -112,11 +113,14 @@ Each embedding model needs its own Qdrant collection (`QDRANT_COLLECTION`). Afte
 - Another user's document returns `404`; vector searches always filter by owner
 - Deleting removes vectors first, and fails if it cannot, so deleted text is never searchable
 - Document text is treated as untrusted data in the prompt, and model output is rendered as text
+- Login and registration are limited per client address and questions per user, with at most two
+  answers in progress each; refused requests get `429` and `Retry-After`. The API only trusts the
+  client address reported by Nginx, and is not published outside Docker
 - gRPC calls require a shared token; Docker-published ports are bound to `127.0.0.1`
 - Gitleaks, CodeQL and Trivy run in CI
 
-This is a local portfolio project. Before exposing it to a network you would need TLS, rate
-limiting and token revocation.
+This is a local portfolio project. Before exposing it to a network you would need TLS, token
+revocation and rate limits shared between instances.
 
 ## Optional: Claude Code provider
 
@@ -155,7 +159,7 @@ make lint
 ```
 
 For frontend work, `cd web && npm run dev` serves <http://localhost:5173> and proxies `/api` to
-the API on port 8080. gRPC stubs are regenerated with `scripts/gen-proto-go.sh` and
+the running Docker stack (set `API_URL=http://localhost:8080` if you run the Go API directly). gRPC stubs are regenerated with `scripts/gen-proto-go.sh` and
 `scripts/gen-proto-python.sh`.
 
 ## Known limitations
@@ -167,7 +171,7 @@ the API on port 8080. gRPC stubs are regenerated with `scripts/gen-proto-go.sh` 
   answer
 - The relevance threshold is coarse: some unrelated questions reach the model, which is told to say
   it cannot find the answer
-- No refresh tokens or rate limiting; the schema is managed with GORM `AutoMigrate`
+- No refresh tokens; rate limits live in memory and reset when the API restarts; the schema is managed with GORM `AutoMigrate`
 - Recovery of interrupted indexing assumes a single API instance
 
 ## License

@@ -7,7 +7,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { '/api': 'http://localhost:8080' },
+    // Defaults to the Docker stack; set API_URL when running the Go API directly.
+    proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' },
   },
   test: {
     environment: 'jsdom',

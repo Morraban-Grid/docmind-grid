@@ -3,9 +3,11 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,6 +27,11 @@ type Config struct {
 	MaxUploadBytes int64
 	RagGRPCAddr    string
 	InternalToken  string
+
+	AuthRatePerMin  int
+	QueryRatePerMin int
+	MaxActiveQuery  int
+	TrustedProxies  []string
 }
 
 // Load reads configuration from the environment and fails if required values are missing.
@@ -49,6 +56,28 @@ func Load() (Config, error) {
 	if err != nil || maxMB <= 0 {
 		return Config{}, fmt.Errorf("MAX_UPLOAD_MB must be a positive integer")
 	}
+	var proxies []string
+	for _, p := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err != nil && net.ParseIP(p) == nil {
+			return Config{}, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", p)
+		}
+		proxies = append(proxies, p)
+	}
+	authRate, err := positive("RATE_LIMIT_AUTH_PER_MIN", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	queryRate, err := positive("RATE_LIMIT_QUERY_PER_MIN", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	activeQueries, err := positive("MAX_CONCURRENT_QUERIES", 2)
+	if err != nil {
+		return Config{}, err
+	}
 	dsn := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(user, pass),
@@ -71,7 +100,20 @@ func Load() (Config, error) {
 		MaxUploadBytes: maxMB << 20,
 		RagGRPCAddr:    getenv("RAG_GRPC_ADDR", "localhost:50051"),
 		InternalToken:  internalToken,
+
+		AuthRatePerMin:  authRate,
+		QueryRatePerMin: queryRate,
+		MaxActiveQuery:  activeQueries,
+		TrustedProxies:  proxies,
 	}, nil
+}
+
+func positive(key string, fallback int) (int, error) {
+	n, err := strconv.Atoi(getenv(key, strconv.Itoa(fallback)))
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s must be a positive integer", key)
+	}
+	return n, nil
 }
 
 func getenv(key, fallback string) string {

@@ -43,6 +43,7 @@ func (f *fakeStore) Delete(_ context.Context, key string) error {
 }
 
 type fakeIndexer struct {
+	onQuery     func()
 	queryChunks []rag.Chunk
 	queryErr    error
 	queryUser   string
@@ -64,6 +65,9 @@ func (f *fakeIndexer) IndexDocument(_ context.Context, _ *domain.Document) error
 
 func (f *fakeIndexer) Query(_ context.Context, userID, _ string, topK int32, emit func(rag.Chunk) error) error {
 	f.queryUser, f.queryTopK = userID, topK
+	if f.onQuery != nil {
+		f.onQuery()
+	}
 	for _, c := range f.queryChunks {
 		if err := emit(c); err != nil {
 			return err

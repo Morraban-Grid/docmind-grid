@@ -39,10 +39,11 @@ services:
       POSTGRES_HOST: postgres
       MINIO_ENDPOINT: minio:9000
       RAG_GRPC_ADDR: rag:50051
+      TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16 # Docker networks, where nginx lives
     depends_on:
       postgres: {condition: service_healthy}
       minio: {condition: service_started}
-    ports: ["127.0.0.1:8080:8080"]
+    # Not published: nginx (web) is the only way in, so rate limits cannot be sidestepped.
 
   rag:
     build: ../services/rag

@@ -31,7 +31,7 @@ func newTestRouter(t *testing.T) *gin.Engine {
 	return r
 }
 
-func newTestEnv(t *testing.T) (*gin.Engine, *fakeIndexer) {
+func newTestEnv(t *testing.T, options ...func(*handler.Deps)) (*gin.Engine, *fakeIndexer) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{TranslateError: true})
@@ -49,10 +49,14 @@ func newTestEnv(t *testing.T) (*gin.Engine, *fakeIndexer) {
 	idx := &fakeIndexer{}
 	docSvc := service.NewDocumentService(repository.NewDocumentRepository(db), newFakeStore(), idx, testMaxUpload)
 	docSvc.SetAsyncRunner(func(f func()) { f() }) // run indexing synchronously in tests
-	return handler.NewRouter(handler.Deps{
+	deps := handler.Deps{
 		Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Auth: svc, Documents: docSvc,
 		Querier: idx, Tokens: tokens, MaxUpload: testMaxUpload,
-	}), idx
+	}
+	for _, option := range options {
+		option(&deps)
+	}
+	return handler.NewRouter(deps), idx
 }
 
 func do(r http.Handler, method, path, body, token string) *httptest.ResponseRecorder {

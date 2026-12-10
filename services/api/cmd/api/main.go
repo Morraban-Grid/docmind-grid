@@ -12,6 +12,7 @@ import (
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/config"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/handler"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/rag"
+	"github.com/Morraban-Grid/docmind-grid/services/api/internal/ratelimit"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/repository"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/service"
 	"github.com/Morraban-Grid/docmind-grid/services/api/internal/storage"
@@ -67,6 +68,10 @@ func run(logger *slog.Logger) error {
 	r := handler.NewRouter(handler.Deps{
 		Logger: logger, Auth: authSvc, Documents: docSvc, Querier: ragClient,
 		Tokens: tokens, MaxUpload: cfg.MaxUploadBytes,
+		AuthLimiter:    ratelimit.NewLimiter(cfg.AuthRatePerMin),
+		QueryLimiter:   ratelimit.NewLimiter(cfg.QueryRatePerMin),
+		QueryGate:      ratelimit.NewGate(cfg.MaxActiveQuery),
+		TrustedProxies: cfg.TrustedProxies,
 	})
 
 	logger.Info("starting api", "port", cfg.Port)
