@@ -1,0 +1,11 @@
+# Optional overlay: run Ollama on an NVIDIA GPU (needs the NVIDIA container runtime).
+#   docker compose -f deployments/docker-compose.yml -f deployments/docker-compose.gpu.yml ...
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

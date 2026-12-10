@@ -27,6 +27,8 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
     volumes: [ollamadata:/root/.ollama]
     ports: ["127.0.0.1:11434:11434"]
 

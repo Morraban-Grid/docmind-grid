@@ -119,3 +119,15 @@ npm test                                # Vitest + Testing Library
 
 Notes: the access token is kept in `sessionStorage` (cleared when the tab closes) and a rejected
 token signs the user out. Model output is rendered as plain text, never as HTML.
+
+## Run the whole stack
+
+```sh
+cp .env.example .env     # replace every CHANGE_ME value
+make up                  # or: make up-gpu  (NVIDIA GPU for Ollama)
+make pull-model          # once
+```
+
+Open http://localhost:3000. `make down` stops everything and keeps your data.
+On a laptop RTX 5060 a warm answer takes about a second; the very first GPU load can take a
+couple of minutes. Without a GPU, expect tens of seconds per answer.
