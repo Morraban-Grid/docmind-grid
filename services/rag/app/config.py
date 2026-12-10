@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     log_level: str = "info"
 
     qdrant_url: str = "http://qdrant:6333"
-    qdrant_collection: str = "chunks"
+    # One collection per embedding model: vectors from different models are not comparable.
+    qdrant_collection: str = "chunks_e5_small"
 
     minio_endpoint: str = "minio:9000"
     minio_root_user: str = ""
@@ -22,7 +23,7 @@ class Settings(BaseSettings):
     minio_bucket: str = "documents"
     minio_use_ssl: bool = False
 
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_model: str = "intfloat/multilingual-e5-small"
     chunk_size: int = 800
     chunk_overlap: int = 100
     max_document_bytes: int = 25 * 1024 * 1024

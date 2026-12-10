@@ -32,7 +32,7 @@ def build(llm: FakeLLM) -> QueryService:
     }
     for (user, doc), text in texts.items():
         store.upsert(user, doc, [Chunk(0, 3, text)], emb.embed([text]))
-    return QueryService(emb, store, llm)
+    return QueryService(emb, store, llm, min_score=0.2)  # fake embedder score scale
 
 
 def test_answer_streams_sources_first_then_tokens() -> None:

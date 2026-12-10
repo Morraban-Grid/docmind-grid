@@ -51,11 +51,12 @@ class VectorStore:
         self._client.upsert(self._collection, points=points, wait=True)
 
     def delete_document(self, user_id: str, document_id: str) -> None:
-        self._client.delete(
-            self._collection,
-            points_selector=models.FilterSelector(filter=self._filter(user_id, document_id)),
-            wait=True,
-        )
+        # Also clean collections left by earlier embedding models, so deleted text never lingers.
+        names = {c.name for c in self._client.get_collections().collections}
+        legacy = {n for n in names if n == "chunks" or n.startswith("chunks_")}
+        selector = models.FilterSelector(filter=self._filter(user_id, document_id))
+        for name in legacy | {self._collection}:
+            self._client.delete(name, points_selector=selector, wait=True)
 
     def search(self, user_id: str, vector: list[float], top_k: int) -> list[SearchHit]:
         result = self._client.query_points(

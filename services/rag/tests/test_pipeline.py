@@ -2,7 +2,7 @@ import grpc
 import pytest
 from qdrant_client import QdrantClient
 
-from app.chunking import chunk_pages
+from app.chunking import Chunk, chunk_pages
 from app.extraction import DOCX, PDF, Page, UnsupportedContentType, extract_pages
 from app.gen import rag_pb2
 from app.grpc_server import RagServicer
@@ -118,3 +118,20 @@ def test_grpc_delete_document_is_idempotent_and_scoped() -> None:
     assert store.search("u", query, top_k=5) == []
     with pytest.raises(RuntimeError, match=grpc.StatusCode.INVALID_ARGUMENT.name):
         servicer.DeleteDocument(rag_pb2.DeleteDocumentRequest(), Ctx())
+
+
+def test_delete_also_cleans_collections_from_older_embedding_models() -> None:
+    emb = FakeEmbedder()
+    client = QdrantClient(":memory:")
+    old = VectorStore(client, "chunks", emb.dimension)
+    new = VectorStore(client, "chunks_new", emb.dimension)
+    chunk = [Chunk(0, 1, "secret text")]
+    for store in (old, new):
+        store.upsert("u", "d", chunk, emb.embed(["secret text"]))
+        store.upsert("u", "keep", chunk, emb.embed(["secret text"]))
+
+    new.delete_document("u", "d")
+
+    query = emb.embed_query("secret text")
+    for store in (old, new):
+        assert [h.document_id for h in store.search("u", query, top_k=5)] == ["keep"]

@@ -47,7 +47,7 @@ server-generated keys. Users can only see and delete their own documents.
 The Python service exposes a gRPC `IndexDocument` call (see `proto/rag.proto`). It reads the file
 from MinIO, extracts text (PDF via `pypdf`, DOCX via `python-docx`), splits it into overlapping
 chunks (LangChain text splitters), embeds them locally with `sentence-transformers`
-(`all-MiniLM-L6-v2`) and stores them in Qdrant. Every vector carries the owner's `user_id`, and all
+(`intfloat/multilingual-e5-small`, so documents and questions may be in different languages) and stores them in Qdrant. Every vector carries the owner's `user_id`, and all
 searches are filtered by it. Scanned PDFs without a text layer are rejected (no OCR yet).
 
 The gRPC port is not published to the host; only the API container reaches it.
@@ -131,3 +131,9 @@ make pull-model          # once
 Open http://localhost:3000. `make down` stops everything and keeps your data.
 On a laptop RTX 5060 a warm answer takes about a second; the very first GPU load can take a
 couple of minutes. Without a GPU, expect tens of seconds per answer.
+
+## Changing the embedding model
+
+Vectors from different models cannot be compared, so each model uses its own Qdrant collection
+(`QDRANT_COLLECTION`). After changing `EMBEDDING_MODEL`, set a new collection name and press
+**Reindex** on existing documents. The first indexing run downloads the model (about 470 MB).
